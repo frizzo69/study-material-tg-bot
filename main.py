@@ -1,101 +1,114 @@
-import logging
-import json
 import os
-from typing import Callable, Dict, Any, Awaitable
-from aiogram import Bot, Dispatcher, types, F, BaseMiddleware
+import json
+import logging
+from aiogram import Bot, Dispatcher, types, F
 from aiogram.filters import Command
 from aiogram.utils.keyboard import InlineKeyboardBuilder
-from config import API_TOKEN, OWNER_ID, ADMIN_USERNAME
 
-# --- DATABASE SETUP ---
-DATA_FILE = "bot_data.json"
+# --- CONFIGURATION FROM REPLIT SECRETS ---
+TOKEN = os.environ.get('BOT_TOKEN')
+OWNER_ID = int(os.environ.get('OWNER_ID'))
+ADMIN_HANDLE = "@NOT_SPARSH"
 
-def load_data():
+bot = Bot(token=TOKEN)
+dp = Dispatcher()
+DATA_FILE = "settings.json"
+
+# --- DATABASE LOGIC ---
+def load_settings():
     if not os.path.exists(DATA_FILE):
-        return {"whitelist": [], "wl_enabled": True, "files": {}}
+        return {"whitelist": [], "wl_enabled": True}
     with open(DATA_FILE, "r") as f:
         return json.load(f)
 
-def save_data(data):
+def save_settings(data):
     with open(DATA_FILE, "w") as f:
         json.dump(data, f, indent=4)
 
-db = load_data()
+settings = load_settings()
 
-# --- WHITELIST MIDDLEWARE ---
-class WhitelistMiddleware(BaseMiddleware):
-    async def __call__(self, handler, event: types.Message, data: Dict[str, Any]):
-        user_id = event.from_user.id
-        if db["wl_enabled"] and user_id not in db["whitelist"] and user_id != OWNER_ID:
-            await event.answer(f"⚠️ Access Denied. Contact {ADMIN_USERNAME} to get whitelisted.")
-            return
-        return await handler(event, data)
+# --- REPLICATED MENUS ---
+def get_main_menu():
+    builder = InlineKeyboardBuilder()
+    # Design based on uploaded main menu
+    builder.row(types.InlineKeyboardButton(text="𝗖 𝗕 𝗦 𝗘  𝗚 𝗨 𝗬  𝗘 𝗫 𝗖 𝗟 𝗨 𝗦 𝗜 𝗩 𝗘", callback_data="none"))
+    builder.row(types.InlineKeyboardButton(text="𝗖 𝗟 𝗔 𝗦 𝗦 𝟭️⃣𝟬️⃣", callback_data="open_c10"))
+    builder.row(types.InlineKeyboardButton(text="Class 11 & 12", callback_data="open_c12"))
+    builder.row(types.InlineKeyboardButton(text="𝗖 𝗟 𝗔 𝗦 𝗦 𝟵️⃣", callback_data="open_c9"))
+    builder.row(types.InlineKeyboardButton(text="🙏 DONATE US 🙏", url="https://t.me/example"))
+    builder.adjust(1)
+    return builder.as_markup()
 
-# --- BOT INITIALIZATION ---
-bot = Bot(token=API_TOKEN)
-dp = Dispatcher()
-dp.message.outer_middleware(WhitelistMiddleware())
+def get_c10_menu():
+    builder = InlineKeyboardBuilder()
+    # Design based on uploaded sub-category
+    builder.row(types.InlineKeyboardButton(text="𝗤𝗨𝗘𝗦𝗧𝗜𝗢𝗡 𝗕𝗔𝗡𝗞", callback_data="file_qb"))
+    builder.row(types.InlineKeyboardButton(text="EDUCART PRAYAS", callback_data="file_educart"))
+    builder.row(types.InlineKeyboardButton(text="Score100 by Kriti Sharma", callback_data="file_score100"))
+    builder.row(types.InlineKeyboardButton(text="Sample Question Papers 🔥🥇", callback_data="file_sample"))
+    builder.row(types.InlineKeyboardButton(text="🔙 Back", callback_data="to_main"))
+    builder.adjust(1)
+    return builder.as_markup()
 
-# --- ADMIN COMMANDS ---
-@dp.message(Command("add"), F.from_user.id == OWNER_ID)
-async def add_user(message: types.Message):
-    try:
-        user_id = int(message.text.split()[1])
-        if user_id not in db["whitelist"]:
-            db["whitelist"].append(user_id)
-            save_data(db)
-            await message.answer(f"✅ User {user_id} added to whitelist.")
-    except: await message.answer("Usage: /add 12345678")
-
-@dp.message(Command("toggle"), F.from_user.id == OWNER_ID)
-async def toggle_wl(message: types.Message):
-    db["wl_enabled"] = not db["wl_enabled"]
-    save_data(db)
-    status = "ENABLED" if db["wl_enabled"] else "DISABLED"
-    await message.answer(f"⚙️ Whitelist is now {status}.")
-
-# --- CONTENT UPLOAD (ADMIN ONLY) ---
-@dp.message(F.document, F.from_user.id == OWNER_ID)
-async def handle_upload(message: types.Message):
-    file_id = message.document.file_id
-    file_name = message.document.file_name
-    await message.answer(f"📂 **File Captured!**\nName: `{file_name}`\nID: `{file_id}`\n\nCopy this ID into your menu logic.")
-
-# --- NAVIGATION MENUS ---
+# --- PROTECTION & ACCESS ---
 @dp.message(Command("start"))
-async def cmd_start(message: types.Message):
-    builder = InlineKeyboardBuilder()
-    builder.row(types.InlineKeyboardButton(text="📚 CLASS 10", callback_data="class_10"))
-    builder.row(types.InlineKeyboardButton(text="📚 CLASS 12", callback_data="class_12"))
-    await message.answer("Select your Class:", reply_markup=builder.as_markup())
+async def start_handler(message: types.Message):
+    user_id = message.from_user.id
+    if settings["wl_enabled"] and user_id not in settings["whitelist"] and user_id != OWNER_ID:
+        await message.answer(f"🚫 Access Denied.\nContact {ADMIN_HANDLE} for whitelist access.")
+        return
+    await message.answer("Select your class:", reply_markup=get_main_menu())
 
-@dp.callback_query(F.data == "class_10")
-async def class_10_menu(callback: types.CallbackQuery):
-    builder = InlineKeyboardBuilder()
-    builder.row(types.InlineKeyboardButton(text="📑 Question Bank", callback_data="c10_qb"))
-    builder.row(types.InlineKeyboardButton(text="📝 Sample Papers", callback_data="c10_sp"))
-    builder.row(types.InlineKeyboardButton(text="🔙 Back", callback_data="back_main"))
-    await callback.message.edit_text("Class 10 Sub-Categories:", reply_markup=builder.as_markup())
-
-# --- BACK BUTTON LOGIC ---
-@dp.callback_query(F.data == "back_main")
-async def back_main(callback: types.CallbackQuery):
-    await cmd_start(callback.message)
-
-# --- SENDING THE FILE ---
-@dp.callback_query(F.data == "c10_qb")
-async def send_qb(callback: types.CallbackQuery):
-    # This is where you paste the File ID you got from uploading
-    FILE_ID = "PASTE_YOUR_FILE_ID_HERE" 
+# --- ADMIN FUNCTIONS ---
+@dp.message(Command("add"))
+async def add_user(message: types.Message):
+    if message.from_user.id != OWNER_ID: return
     try:
-        await callback.message.answer_document(FILE_ID, caption="Here is your Question Bank!")
-    except:
-        await callback.answer("❌ File not linked yet!", show_alert=True)
+        new_id = int(message.text.split()[1])
+        if new_id not in settings["whitelist"]:
+            settings["whitelist"].append(new_id)
+            save_settings(settings)
+            await message.answer(f"✅ User {new_id} whitelisted.")
+    except: await message.answer("Usage: /add ID")
 
-async def main():
-    logging.basicConfig(level=logging.INFO)
-    await dp.start_polling(bot)
+@dp.message(Command("toggle"))
+async def toggle_wl(message: types.Message):
+    if message.from_user.id != OWNER_ID: return
+    settings["wl_enabled"] = not settings["wl_enabled"]
+    save_settings(settings)
+    await message.answer(f"Whitelist is now {'ENABLED' if settings['wl_enabled'] else 'DISABLED'}.")
+
+# --- CONTENT CAPTURE (UPLOAD METHOD) ---
+@dp.message(F.document)
+async def capture_file_id(message: types.Message):
+    if message.from_user.id == OWNER_ID:
+        file_id = message.document.file_id
+        name = message.document.file_name
+        await message.answer(f"📝 **File ID Captured**\nName: `{name}`\nID: `{file_id}`\n\nMap this ID in your callback logic.")
+
+# --- NAVIGATION & FILE DELIVERY ---
+@dp.callback_query(F.data == "open_c10")
+async def show_c10(callback: types.CallbackQuery):
+    await callback.message.edit_text("Which of the following do you want?", reply_markup=get_c10_menu())
+
+@dp.callback_query(F.data == "to_main")
+async def go_home(callback: types.CallbackQuery):
+    await callback.message.edit_text("Select your class:", reply_markup=get_main_menu())
+
+@dp.callback_query(F.data.startswith("file_"))
+async def send_pdf(callback: types.CallbackQuery):
+    # Map your captured File IDs here
+    file_ids = {
+        "file_qb": "FILE_ID_FOR_QUESTION_BANK",
+        "file_educart": "FILE_ID_FOR_EDUCART"
+    }
+    fid = file_ids.get(callback.data)
+    if fid and fid != "FILE_ID_FOR_...":
+        await callback.message.answer_document(fid)
+    else:
+        await callback.answer("File not linked yet.", show_alert=True)
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
     import asyncio
-    asyncio.run(main())
+    asyncio.run(dp.start_polling(bot))
